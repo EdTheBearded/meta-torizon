@@ -57,33 +57,6 @@ EXTRA_OSTREE_COMMIT = " \
 
 IMAGE_CMD:ostreecommit[vardepsexclude] += "EXTRA_OSTREE_COMMIT OSTREE_COMMIT_SUBJECT"
 
-require recipes-extended/ostree/gen-cfs-keys.inc
-
-generate_cfs_keys[lockfiles] += "${DEPLOY_DIR_IMAGE}/cfskeys.lock"
-generate_cfs_keys() {
-    gen_cfs_keys
-    # ostree reads only the first line of the key file, so hand it a
-    # single-line copy: key files written by plain 'base64' are wrapped.
-    (umask 077 && tr -d '[:space:]' < "${CFS_SIGN_KEYDIR}/${CFS_SIGN_KEYNAME}.sec" > "${WORKDIR}/cfs-sign.sec")
-}
-
-remove_cfs_sign_key() {
-    rm -f "${WORKDIR}/cfs-sign.sec"
-}
-
-CFS_OSTREECOMMIT_PREFUNCS_COND ?= " generate_cfs_keys"
-CFS_OSTREECOMMIT_PREFUNCS ?= \
-    "${@d.getVar('CFS_OSTREECOMMIT_PREFUNCS_COND') if 'cfs-signed' in d.getVar('OVERRIDES').split(':') else ''}"
-
-CFS_OSTREECOMMIT_DEPENDS_COND ?= "\
-    coreutils-native:do_populate_sysroot \
-    openssl-native:do_populate_sysroot \
-"
-CFS_OSTREECOMMIT_DEPENDS ?= \
-    "${@d.getVar('CFS_OSTREECOMMIT_DEPENDS_COND') if 'cfs-signed' in d.getVar('OVERRIDES').split(':') else ''}"
-
-CFS_OSTREECOMMIT_FILE_CHECKSUMS ?= "${@cfs_get_key_file_checksums(d)}"
-
 validate_ostree_layer_revision_info() {
     if [ -z "${OSTREE_LAYER_REVISION_INFO}" ]; then
         bbfatal "OSTREE_LAYER_REVISION_INFO is not set, but is required for OSTree image commits"
@@ -91,33 +64,7 @@ validate_ostree_layer_revision_info() {
 }
 validate_ostree_layer_revision_info[vardepsexclude] += "OSTREE_LAYER_REVISION_INFO"
 
-do_image_ostreecommit[prefuncs] += "validate_ostree_layer_revision_info ${CFS_OSTREECOMMIT_PREFUNCS}"
-do_image_ostreecommit[depends] += "${CFS_OSTREECOMMIT_DEPENDS}"
-do_image_ostreecommit[file-checksums] += "${CFS_OSTREECOMMIT_FILE_CHECKSUMS}"
-
-# 'nostamp' is only needed when 'cfs-signed' is active, because that feature
-# generates cryptographic keys at build time, making the task non-cacheable
-# since the keys might change. For projects not using 'cfs-signed', there are
-# no keys involved and the task is deterministic, so setting 'nostamp'
-# unconditionally would cause taint propagation to all dependent tasks,
-# eventually breaking the build.
-#
-# FIXME: due to Yocto bug #13808, it is not possible to use an inline python
-# function to set flags conditionally. An anonymous function is required
-# instead. This can be simplified once the bug has been fixed.
-python() {
-    if 'cfs-signed' in (d.getVar('OVERRIDES') or '').split(':'):
-        d.setVarFlag('do_image_ostreecommit', 'nostamp', '1')
-}
-
-EXTRA_OSTREE_COMMIT:append:cfs-signed = "\
-    --generate-composefs-metadata \
-    --sign-from-file=${WORKDIR}/cfs-sign.sec \
-    --sign-type=ed25519 \
-"
-
-# Remove the key copy before generate_diff_file: postfuncs stop at the first failure
-do_image_ostreecommit[postfuncs] =+ "${@'remove_cfs_sign_key ' if 'cfs-signed' in d.getVar('OVERRIDES').split(':') else ''}"
+do_image_ostreecommit[prefuncs] += "validate_ostree_layer_revision_info"
 do_image_ostreecommit[postfuncs] += " generate_diff_file"
 generate_diff_file[lockfiles] += "${OSTREE_REPO}/ostree.lock"
 
@@ -133,16 +80,6 @@ generate_diff_file () {
         fi
     fi
 }
-
-# Enable composefs and fsverity on the deployed ostree repo; setting
-# "ex-integrity.fsverity" to "maybe" rather than "true" is important here
-# because it allows the build to succeed on a host not having fsverity support
-# while causing ostree to enable fsverity upon deployments on the device (which
-# would have the support).
-#
-# TODO: Review this on bumping ostree (this is very likely to change).
-OSTREE_OTA_REPO_CONFIG:append:cfs-support = " ex-integrity.composefs:true"
-OSTREE_OTA_REPO_CONFIG:append:cfs-signed = " ex-integrity.fsverity:maybe"
 
 IMAGE_DATETIME_FILES ??= " \
     ${sysconfdir}/issue \

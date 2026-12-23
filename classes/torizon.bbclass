@@ -8,10 +8,8 @@
 # ostree admin deploy --karg-none --karg="newargs" ...
 OSTREE_KERNEL_ARGS = "quiet logo.nologo vt.global_cursor_default=0 plymouth.ignore-serial-consoles splash fbcon=map:3"
 
-# When composefs support is enabled the root mount will usually be an overlay
-# and the systemd-gpt-auto-generator generator will complain because it cannot
-# determine the block device associated with that mount; disable the generator
-# to avoid warning messages during boot.
+# Keep systemd-gpt-auto-generator off with composefs, so that it doesn't mount partitions.
+# Known gap: on systemd-boot machines (Qualcomm), nothing else mounts the ESP on /boot.
 OSTREE_KERNEL_ARGS:append:cfs-support = " systemd.gpt_auto=0"
 
 OSTREE_KERNEL = "${@'${KERNEL_IMAGETYPE}-${INITRAMFS_IMAGE}-${MACHINE}-${MACHINE}' if d.getVar('KERNEL_IMAGETYPE') == 'fitImage' else '${KERNEL_IMAGETYPE}'}"
