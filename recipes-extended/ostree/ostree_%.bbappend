@@ -29,12 +29,6 @@ PACKAGECONFIG:remove = "gpgme"
 # running from the initial ramdisk.
 PACKAGECONFIG:remove = "static"
 
-# Build ostree with composefs support only if override "cfs-support" is set.
-PACKAGECONFIG:append:cfs-support = " composefs"
-
-# Ensure ed25519 is available for signing commits.
-PACKAGECONFIG:append:cfs-signed = " ed25519-libsodium"
-
 SYSTEMD_SERVICE:${PN} += "ostree-pending-reboot.path ostree-pending-reboot.service"
 
 # OSTREE_REPO_CFG_...: configurations to be set by "ostree config set <key>"
@@ -108,12 +102,7 @@ do_install:append () {
     install -m 0644 ${UNPACKDIR}/ostree-pending-reboot.path ${D}${systemd_system_unitdir}
 }
 
-require ostree-prepare-root.inc
-
 do_install:append:cfs-support() {
-    install -m 0644 /dev/null ${D}${nonarch_libdir}/ostree/prepare-root.conf
-    write_prepare_root_config ${D}${nonarch_libdir}/ostree/prepare-root.conf
-
     install -m 0644 ${UNPACKDIR}/ostree-repo-config.service ${D}${systemd_system_unitdir}
     install -d ${D}${sbindir}
     install -m 0755 ${UNPACKDIR}/ostree-repo-config.sh ${D}${sbindir}
